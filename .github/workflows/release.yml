@@ -8,9 +8,9 @@
 # published twice, and a release that already exists (made by an earlier run or
 # by hand) is updated in place, with its assets replaced.
 #
-# npm authentication: the NPM_TOKEN repository secret for now. id-token: write
-# is already granted, so once trusted publishing is set up for this workflow on
-# npmjs.com, removing NODE_AUTH_TOKEN below is all it takes to switch to OIDC.
+# npm authentication: trusted publishing (OIDC). npmjs.com trusts this workflow
+# file (release.yml) in ulm0/ableton-live-mcp, and npm exchanges the job's
+# id-token for a short-lived publish token. No npm token is stored in the repo.
 name: Release
 
 on:
@@ -28,7 +28,7 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write # create the GitHub Release
-      id-token: write # npm provenance (and trusted publishing later)
+      id-token: write # npm trusted publishing and provenance
     steps:
       - uses: actions/checkout@v7
         with:
@@ -38,6 +38,15 @@ jobs:
         with:
           node-version: 26
           registry-url: https://registry.npmjs.org
+          # No dependency cache in the job that holds publish rights.
+          package-manager-cache: false
+
+      - name: Check npm supports trusted publishing
+        run: |
+          v="$(npm --version)"
+          echo "npm $v"
+          node -e 'const [a,b,c]=process.argv[1].split(".").map(Number); process.exit(a>11||(a==11&&(b>5||(b==5&&c>=1)))?0:1)' "$v" \
+            || { echo "::error::npm $v is older than 11.5.1, which trusted publishing needs"; exit 1; }
 
       - name: Check the tag matches the package version
         env:
@@ -69,8 +78,6 @@ jobs:
           else
             npm publish --ignore-scripts
           fi
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
 
       - name: Create or update the GitHub Release
         env:

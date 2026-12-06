@@ -539,8 +539,10 @@ git tag v1.0.0 && git push origin v1.0.0
 
 `.github/workflows/release.yml` then checks that the tag matches both versions, runs the tests,
 builds the `.ablx` and `SHA256SUMS`, publishes `@ulm0/ableton-live-mcp` to npm with provenance,
-and creates the GitHub Release with both files attached. It authenticates to npm with the
-`NPM_TOKEN` repository secret.
+and creates the GitHub Release with both files attached. It authenticates to npm with trusted
+publishing (OIDC), so no npm token is stored in the repository. The workflow can run again for
+the same tag: a version already on npm is skipped, and an existing release gets its assets
+replaced.
 
 ## Extension Host quirks (worth knowing)
 
