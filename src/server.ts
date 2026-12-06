@@ -688,7 +688,7 @@ const hasSceneAddress = (a: SceneAddress) => given(a, ["scene_id", "scene_index"
 // the call was a batch (batch results are wrapped in {items}).
 function entries<T extends object>(
   args: T,
-  items: T[] | undefined,
+  items: NoInfer<T>[] | undefined,
   fields: readonly string[],
 ): { list: T[]; batch: boolean } {
   if (items === undefined) return { list: [args], batch: false };
