@@ -2128,8 +2128,11 @@ function formPage(url) {
       : assert.fail(`unexpected selector ${sel}`),
   };
   const window = { webkit: { messageHandlers: { live: { postMessage: (m) => posted.push(m) } } } };
-  const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)];
-  assert.equal(scripts.length, 1, "the page holds exactly the server's script");
+  // Every <script> opening counts, in any case and with any attributes, so an
+  // injected or unterminated one fails here rather than slipping past the match.
+  assert.equal(html.match(/<script\b/gi)?.length, 1, "the page holds exactly the server's script");
+  const scripts = [...html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script\b[^>]*>/gi)];
+  assert.equal(scripts.length, 1, "the server's script is a complete <script> element");
   vm.runInNewContext(scripts[0][1], { window, document });
   const buttons = elements.filter((e) => e.tag === "button");
   return {
