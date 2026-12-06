@@ -1,0 +1,74 @@
+# Publishes a release when a version tag (v1.2.3) is pushed:
+#   1. checks that the tag matches package.json and manifest.json,
+#   2. runs the tests and builds the .ablx,
+#   3. publishes @ulm0/ableton-live-mcp to npmjs.com with provenance,
+#   4. creates the GitHub Release with the .ablx and SHA256SUMS attached.
+#
+# npm authentication: the NPM_TOKEN repository secret for now. id-token: write
+# is already granted, so once trusted publishing is set up for this workflow on
+# npmjs.com, removing NODE_AUTH_TOKEN below is all it takes to switch to OIDC.
+name: Release
+
+on:
+  push:
+    tags: ["v*.*.*"]
+
+permissions: {}
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # create the GitHub Release
+      id-token: write # npm provenance (and trusted publishing later)
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 26
+          registry-url: https://registry.npmjs.org
+
+      - name: Check the tag matches the package version
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          pkg="v$(node -p 'require("./package.json").version')"
+          ext="v$(node -p 'require("./manifest.json").version')"
+          if [ "$TAG" != "$pkg" ] || [ "$TAG" != "$ext" ]; then
+            echo "::error::Tag $TAG does not match package.json ($pkg) and manifest.json ($ext)"
+            exit 1
+          fi
+
+      - run: npm ci
+      - run: npm test
+
+      - name: Build the .ablx and checksums
+        run: |
+          npm run package
+          sha256sum *.ablx > SHA256SUMS
+          cat SHA256SUMS
+
+      - name: Publish to npm
+        # prepublishOnly would rebuild the .ablx; it was just built above.
+        run: npm publish --ignore-scripts
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+
+      - name: Create the GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          gh release create "$TAG" *.ablx SHA256SUMS \
+            --repo "$GITHUB_REPOSITORY" \
+            --title "Ableton Live MCP $TAG" \
+            --verify-tag \
+            --generate-notes \
+            --notes "Install: drag the .ablx onto Live's Settings → Extensions page, or get it from npm with \`npm pack @ulm0/ableton-live-mcp\`. Verify with SHA256SUMS."

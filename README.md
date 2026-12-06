@@ -22,6 +22,17 @@ MCP client (Claude, ...) ──streamable HTTP──▶ http://127.0.0.1:8722/mc
 
 ## Install
 
+Download `Ableton-Live-MCP-<version>.ablx` from the
+[latest GitHub Release](https://github.com/ulm0/ableton-live-mcp/releases/latest) (check it against
+`SHA256SUMS`), or take it from the npm package
+[`@ulm0/ableton-live-mcp`](https://www.npmjs.com/package/@ulm0/ableton-live-mcp):
+
+```bash
+npm pack @ulm0/ableton-live-mcp && tar -xzf ulm0-ableton-live-mcp-*.tgz package/*.ablx
+```
+
+Or build it from source:
+
 ```bash
 npm install
 npm run package        # builds and produces Ableton-Live-MCP-<version>.ablx
@@ -515,6 +526,20 @@ fail there, set `"progress_notifications": false`.
 
 The live smoke test creates its own tracks/clips/devices, verifies every tool family
 (MIDI notes, warping, drum racks, rendering, ...), and deletes everything it created.
+
+## Releasing
+
+Set the same version in `package.json` and `manifest.json`, merge that to `main`, then push a
+matching tag:
+
+```bash
+git tag v1.2.1 && git push origin v1.2.1
+```
+
+`.github/workflows/release.yml` then checks that the tag matches both versions, runs the tests,
+builds the `.ablx` and `SHA256SUMS`, publishes `@ulm0/ableton-live-mcp` to npm with provenance,
+and creates the GitHub Release with both files attached. It authenticates to npm with the
+`NPM_TOKEN` repository secret.
 
 ## Extension Host quirks (worth knowing)
 
