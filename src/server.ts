@@ -81,7 +81,7 @@ import {
   takeLaneSummary,
   trackSummary,
 } from "./serialize.js";
-import { analyzeWav, ENVELOPE_BUCKETS, SILENCE_DBFS } from "./wav.js";
+import { analyzeAudio, ENVELOPE_BUCKETS, SILENCE_DBFS } from "./audio-analysis.js";
 
 type Ctx = ExtensionContext<"1.0.0">;
 
@@ -5203,7 +5203,7 @@ function buildServer(
   // itself succeeded, so that is not a failure of the call).
   async function analysisOf(file: string) {
     try {
-      return { analysis: await analyzeWav(file) };
+      return { analysis: await analyzeAudio(file) };
     } catch (e) {
       return { analysis_error: `${file} could not be analyzed: ${errorMessage(e)}` };
     }
@@ -5213,19 +5213,21 @@ function buildServer(
     "render_track_audio",
     { title: "Render track audio", annotations: CREATE },
     "Render the pre-FX audio of an audio track between two arrangement beat " +
-      "positions and return the path of the WAV file. Pre-FX means the track's " +
+      "positions and return the path of the audio file: WAV or AIFF, as Live's " +
+      "Record File Type setting says. Pre-FX means the track's " +
       "clip audio before its device chain (no effects, mixer or sends). Since " +
       "Live 12.4.15 the render is not normalized, so its levels are meaningful " +
       "(Live's version cannot be detected: on older versions they are not). " +
       "The file is written to the extension's temp directory, which may be " +
       "cleaned between sessions: persist:true copies it into the Live project " +
       "(`imported_path`; or pass it to import_file, or clip_create, which imports " +
-      "by default). analyze:true reads the WAV and returns `analysis`: overall and " +
+      "by default). analyze:true reads the file and returns `analysis`: its " +
+      "`file_type` (wav or aiff), overall and " +
       "per-channel peak and RMS in dBFS (null = digital silence), `clipped_samples` " +
       `(at or over full scale), \`silent\` (peak below ${SILENCE_DBFS} dBFS) and a ` +
       `${ENVELOPE_BUCKETS}-part \`envelope\` (peak and RMS per part) — an agent behind a ` +
       "remote client cannot open the file itself. PCM 8/16/24/32-bit and float 32/64-bit " +
-      "WAVs are read. Audio tracks only, addressed by track_id, track_index or " +
+      "WAV, AIFF and AIFF-C files are read. Audio tracks only, addressed by track_id, track_index or " +
       "track_name — or `tracks` to render several over the same range (returns {items}).",
     {
       ...trackAddress(),
