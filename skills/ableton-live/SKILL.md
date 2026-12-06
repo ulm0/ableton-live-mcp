@@ -9,8 +9,10 @@ The `ableton-live` MCP server (streamable HTTP, `http://127.0.0.1:8722/mcp`) con
 Ableton Live 12. If tools fail to connect: Live is not running, the extension is not installed,
 or the port was changed in the extension's `config.json` (default 8722). HTTP 401 means the
 user set an `auth_token` in config.json and the client must send `Authorization: Bearer
-<token>`; 503 means config.json has an invalid security setting (the error says which, and the
-Status dialog in Live too). Ask the user to fix their client or config; never guess a token.
+<token>`; 503 means config.json has an invalid or misspelled security setting (`read_only`,
+`disabled_tools`, `auth_token`, including a `disabled_tools` entry that names no tool), or exists
+but cannot be read or parsed (the error says which, and the Status dialog in Live too). Ask the
+user to fix their client or config; never guess a token.
 
 ## Core workflow
 
@@ -41,6 +43,7 @@ Status dialog in Live too). Ask the user to fix their client or config; never gu
    set, `disabled_tools` drops the ones it names. A switched-off tool is not listed at all (a
    batch step naming it fails with "switched off"); the server instructions say which. Tell the
    user that the action is switched off on their server instead of looking for a workaround.
+   A prompt (see below) is only offered when every tool it uses is available.
 
 ## Resources and prompts
 
@@ -53,8 +56,8 @@ Status dialog in Live too). Ask the user to fix their client or config; never gu
 - Prompts the user can pick in the client, each expanding into steps with exact tool calls:
   `song_skeleton {sections?, tempo?, beats_per_bar?, tracks?}` (scenes and locators per section,
   e.g. sections "Intro:8, Verse:16, Chorus:16"), `chord_progression {progression?, key?,
-  bars_per_chord?, octave?, voicing?, track?}` (Roman numerals in a key — default Live's current
-  scale — or chord names, voiced by the server) and `drum_beat {style?, bars?, track?, tempo?,
+  bars_per_chord?, beats_per_bar?, octave?, voicing?, track?}` (Roman numerals in a key —
+  default Live's current scale — or chord names, voiced by the server) and `drum_beat {style?, bars?, track?, tempo?,
   swing?}` (house, techno, hip_hop, trap, dnb, breakbeat, rock, reggaeton). Follow their steps;
   values written as "<...>" are yours to fill in.
 
@@ -62,7 +65,9 @@ Status dialog in Live too). Ask the user to fix their client or config; never gu
 
 - `song_get` tracks carry `index` (the `track_index`), `depth` in the group hierarchy and
   `group_track_id`; group tracks have `is_group: true` and `child_track_ids` ("the drum bus" is
-  the group whose children are the drums) — their `type` is `"other"`, as for return tracks.
+  the group whose children are the drums) — their `type` is `"other"`. Return tracks have
+  `type: "return"` and the main track `"main"` here (`track_get` and `selection_get` report both
+  as `"other"`).
   Return tracks carry `send_index` (their send).
 - Deep sections, only when listed in `include` (they imply the tracks): `devices` (each track's
   device tree through racks — chains with `receiving_note_name` and their devices — and every
@@ -412,7 +417,8 @@ Don't pretend otherwise or improvise workarounds — tell the user when asked.
 `device_copy` and `clip_copy` with `move` (delete the original; lossy), `device_preset_load` onto a
 Simpler and `drum_kit_build` on existing pads (replace their samples), `arrangement_copy_range`
 (overwrites its target range) and `audio_track_consolidate` (clears its range) change the user's
-project (each step is undoable in Live).
+project (each step is undoable in Live). `execute_command` runs arbitrary Live commands, other
+extensions' included, so it is destructive and open-world too.
 `device_preset_save` with `overwrite` replaces a saved preset file. `track_delete` and `scene_delete`
 by name need the exact name, so a case-insensitive guess can't delete the wrong object. They carry the MCP
 `destructiveHint` annotation; read-only tools carry `readOnlyHint`. For bulk destructive edits
