@@ -316,12 +316,14 @@ user to fix their client or config; never guess a token.
   ComplexPro. For all clips of a track: `clip_set {select:{track_name:"Drums"}, warping:true,
   warp_mode:"ComplexPro"}`.
 - `render_track_audio` renders the pre-FX audio of an audio track (its clip audio before the
-  device chain: no effects, mixer or sends) to a WAV file and returns the path — useful for
+  device chain: no effects, mixer or sends) to a WAV or AIFF file (Live's Record File Type
+  setting decides) and returns the path — useful for
   analysis or resampling. Since Live 12.4.15 the render is not normalized. The file lives in
   the extension's temp directory, which may be cleaned: `persist:true` copies it into the
   project (`imported_path`; or `import_file` it, or `clip_create` with it).
 - "Is this take clipping / silent / where is it loud?": `render_track_audio {track_name, start_time,
-  end_time, analyze:true}` returns `analysis` read from the WAV: `peak_dbfs` and `rms_dbfs`
+  end_time, analyze:true}` returns `analysis` read from the render: `file_type` (`wav` or
+  `aiff`), `peak_dbfs` and `rms_dbfs`
   (overall and per channel; `null` = digital silence), `clipped_samples` (at or over 0 dBFS),
   `silent` (peak below -80 dBFS) and a 32-part `envelope` of peak and RMS dBFS. Pre-FX: it
   measures the clips, not the track's output after its devices and fader (there is no metering).

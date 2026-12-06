@@ -206,13 +206,74 @@ function makeAudioClip(args, startTime, withDuration) {
   });
 }
 
-// WAV files as renderPreFxAudio writes them (fixtures.renderFormat): PCM
-// 8/16/24/32-bit or IEEE float 32/64, optionally WAVE_FORMAT_EXTENSIBLE, and
-// optionally with a LIST chunk (odd-sized, so padded) before the data, or
-// not a WAV at all (garbage).
+// Audio files as renderPreFxAudio writes them (fixtures.renderFormat): a WAV
+// (PCM 8/16/24/32-bit or IEEE float 32/64, optionally WAVE_FORMAT_EXTENSIBLE,
+// and optionally with a LIST chunk (odd-sized, so padded) before the data),
+// an AIFF / AIFF-C (aiff: "AIFF" or an AIFF-C compression type such as
+// "sowt" or "fl32"; Live renders AIFF when its Record File Type says so), or
+// not an audio file at all (garbage).
 let renderFormat = { sampleRate: 8000, channels: 2, bits: 32, float: true, extensible: false, listChunk: false };
 // The level of a track's render where its arrangement clips play (fixtures.renderLevel).
 const renderLevels = new Map();
+// An IEEE 754 80-bit extended float, big-endian (AIFF's sample rate).
+function extended80(v) {
+  const out = Buffer.alloc(10);
+  if (v === 0) return out;
+  let exponent = Math.floor(Math.log2(v));
+  const mantissa = BigInt(Math.round(v * 2 ** (63 - exponent)));
+  out.writeUInt16BE(exponent + 16383, 0);
+  out.writeBigUInt64BE(mantissa, 2);
+  return out;
+}
+function writeAiff(file, fmt, frames, sampleAt) {
+  const type = fmt.aiff; // "AIFF", or an AIFF-C compression type
+  const float = type === "fl32" || type === "fl64";
+  const le = type === "sowt";
+  const bits = type === "fl32" ? 32 : type === "fl64" ? 64 : fmt.bits;
+  const bytes = bits / 8;
+  const block = bytes * fmt.channels;
+  const data = Buffer.alloc(frames * block);
+  const full = 2 ** (bits - 1);
+  for (let f = 0; f < frames; f++)
+    for (let ch = 0; ch < fmt.channels; ch++) {
+      const v = sampleAt(f, ch);
+      const at = f * block + ch * bytes;
+      if (float) {
+        if (bits === 32) data.writeFloatBE(v, at);
+        else data.writeDoubleBE(v, at);
+        continue;
+      }
+      const code = Math.max(-full, Math.min(full - 1, Math.round(v * (full - 1))));
+      if (bits === 8) data.writeInt8(code, at);
+      else if (le) data.writeIntLE(code, at, bytes);
+      else data.writeIntBE(code, at, bytes);
+    }
+  const aifc = type !== "AIFF";
+  const comm = Buffer.alloc(aifc ? 22 : 18);
+  comm.writeInt16BE(fmt.channels, 0);
+  comm.writeUInt32BE(frames, 2);
+  comm.writeInt16BE(bits, 6);
+  extended80(fmt.sampleRate).copy(comm, 8);
+  if (aifc) comm.write(type, 18, "ascii");
+  const chunk = (id, body) => {
+    const head = Buffer.alloc(8);
+    head.write(id, 0, "ascii");
+    head.writeUInt32BE(body.length, 4);
+    return Buffer.concat([head, body, body.length % 2 ? Buffer.alloc(1) : Buffer.alloc(0)]);
+  };
+  // SSND: offset and block size (both 0), then the samples
+  const ssnd = Buffer.concat([Buffer.alloc(8), data]);
+  const chunks = [];
+  if (aifc) chunks.push(chunk("FVER", Buffer.from([0xa2, 0x80, 0x51, 0x40])));
+  chunks.push(chunk("COMM", comm));
+  if (fmt.listChunk) chunks.push(chunk("NAME", Buffer.from("mock", "ascii")));
+  chunks.push(chunk("SSND", ssnd));
+  const body = Buffer.concat([Buffer.from(aifc ? "AIFC" : "AIFF", "ascii"), ...chunks]);
+  const form = Buffer.alloc(8);
+  form.write("FORM", 0, "ascii");
+  form.writeUInt32BE(body.length, 4);
+  fs.writeFileSync(file, Buffer.concat([form, body]));
+}
 function writeWav(file, fmt, frames, sampleAt) {
   const bytes = fmt.bits / 8;
   const block = bytes * fmt.channels;
@@ -273,11 +334,11 @@ function renderTrack(tempDir, track, start, end) {
   const frames = Math.round(seconds * fmt.sampleRate);
   const level = renderLevels.get(track.handle.id.toString()) ?? 0.5;
   const clips = track.arrClips.filter((c) => !c.muted);
-  const file = `${tempDir}/render-${track.handle.id}-${++renders}.wav`;
+  const file = `${tempDir}/render-${track.handle.id}-${++renders}.${fmt.aiff ? "aif" : "wav"}`;
   fileBeats.set(file, end - start);
   // a file that is not a WAV at all (fixtures.renderFormat({garbage: true}))
   if (fmt.garbage) return fs.writeFileSync(file, "not a wav file"), file;
-  writeWav(file, fmt, frames, (f, ch) => {
+  (fmt.aiff ? writeAiff : writeWav)(file, fmt, frames, (f, ch) => {
     const t = f / fmt.sampleRate;
     const beat = start + (t * songObj.tempo) / 60;
     if (!clips.some((c) => c.startTime <= beat && beat < c.endTime)) return 0;
@@ -545,8 +606,12 @@ const dataModel = {
   clipSetLooping: (h, v) => { get(h).looping = v; },
   clipGetLoopStart: (h) => get(h).loopStart,
   clipGetLoopEnd: (h) => get(h).loopEnd,
-  clipGetColor: (h) => get(h).color,
-  clipSetColor: (h, v) => { get(h).color = v; },
+  // SDK 1.0.0-beta.1: the host passes clip colors as bigint (the SDK converts).
+  clipGetColor: (h) => BigInt(get(h).color),
+  clipSetColor: (h, v) => {
+    if (typeof v !== "bigint") throw new TypeError(`mock: clipSetColor expects a bigint, got ${typeof v}`);
+    get(h).color = Number(v);
+  },
   clipGetMuted: (h) => get(h).muted,
   clipSetMuted: (h, v) => { get(h).muted = v; },
   // Notes cross the host boundary as copies: changing a note object the

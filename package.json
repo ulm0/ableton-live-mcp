@@ -29,7 +29,7 @@
     "SECURITY.md"
   ],
   "engines": {
-    "node": ">=24.14.1"
+    "node": ">=24.16.0"
   },
   "publishConfig": {
     "access": "public",
@@ -44,8 +44,8 @@
     "prepublishOnly": "npm run package"
   },
   "devDependencies": {
-    "@ableton-extensions/cli": "file:vendor/ableton-extensions-cli-1.0.0-beta.0.tgz",
-    "@ableton-extensions/sdk": "file:vendor/ableton-extensions-sdk-1.0.0-beta.0.tgz",
+    "@ableton-extensions/cli": "file:vendor/ableton-extensions-cli-1.0.0-beta.1.tgz",
+    "@ableton-extensions/sdk": "file:vendor/ableton-extensions-sdk-1.0.0-beta.1.tgz",
     "@modelcontextprotocol/sdk": "^1.32.1",
     "@types/node": "^26.0.0",
     "esbuild": "0.28.2",

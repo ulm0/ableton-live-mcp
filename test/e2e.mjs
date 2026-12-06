@@ -1914,8 +1914,8 @@ const near = (a, b, tol = 0.2) => a !== null && Math.abs(a - b) <= tol;
 let rendered = await call("render_track_audio", { track_name: "Render", start_time: 0, end_time: 8, analyze: true });
 let an = rendered.analysis;
 assert.ok(fs.existsSync(rendered.audio_path) && rendered.imported_path === undefined);
-assert.deepEqual([an.format, an.bits_per_sample, an.sample_rate, an.channels, an.frames, an.duration_s, an.clipped_samples, an.silent],
-  ["float", 32, 8000, 2, 38400, 4.8, 0, false], "8 beats at 100 bpm");
+assert.deepEqual([an.file_type, an.format, an.bits_per_sample, an.sample_rate, an.channels, an.frames, an.duration_s, an.clipped_samples, an.silent],
+  ["wav", "float", 32, 8000, 2, 38400, 4.8, 0, false], "8 beats at 100 bpm");
 assert.ok(near(an.peak_dbfs, -6.02) && near(an.rms_dbfs, -14.08), `levels ${an.peak_dbfs} / ${an.rms_dbfs}`);
 assert.ok(near(an.channel_levels[0].peak_dbfs, -6.02) && near(an.channel_levels[1].peak_dbfs, -12.04));
 assert.ok(near(an.channel_levels[0].rms_dbfs, -12.04) && near(an.channel_levels[1].rms_dbfs, -18.06));
@@ -1923,26 +1923,45 @@ assert.equal(an.envelope.buckets, 32);
 assert.ok(an.envelope.peak_dbfs.slice(0, 16).every((v) => near(v, -6.02, 0.3)), "sound while the clip plays");
 assert.deepEqual(an.envelope.peak_dbfs.slice(16), Array(16).fill(null), "digital silence after it");
 assert.ok(near(an.envelope.rms_dbfs[0], -11.07, 0.3), `bucket rms ${an.envelope.rms_dbfs[0]}`);
-// every sample format the analysis reads
+// every sample format the analysis reads: WAV, and AIFF / AIFF-C (Live renders
+// AIFF when its Record File Type setting says so)
 for (const [fmt, expected] of [
-  [{ bits: 16, float: false }, ["pcm", 16]], [{ bits: 24, float: false }, ["pcm", 24]], [{ bits: 32, float: false }, ["pcm", 32]],
-  [{ bits: 8, float: false }, ["pcm", 8]], [{ bits: 64, float: true }, ["float", 64]],
-  [{ bits: 24, float: false, extensible: true, listChunk: true }, ["pcm", 24]], [{ bits: 32, float: true, extensible: true, channels: 1 }, ["float", 32]],
+  [{ bits: 16, float: false }, ["wav", "pcm", 16]], [{ bits: 24, float: false }, ["wav", "pcm", 24]],
+  [{ bits: 32, float: false }, ["wav", "pcm", 32]], [{ bits: 8, float: false }, ["wav", "pcm", 8]],
+  [{ bits: 64, float: true }, ["wav", "float", 64]],
+  [{ bits: 24, float: false, extensible: true, listChunk: true }, ["wav", "pcm", 24]],
+  [{ bits: 32, float: true, extensible: true, channels: 1 }, ["wav", "float", 32]],
+  [{ aiff: "AIFF", bits: 16 }, ["aiff", "pcm", 16]], [{ aiff: "AIFF", bits: 24, listChunk: true }, ["aiff", "pcm", 24]],
+  [{ aiff: "AIFF", bits: 32 }, ["aiff", "pcm", 32]], [{ aiff: "AIFF", bits: 8, channels: 1 }, ["aiff", "pcm", 8]],
+  [{ aiff: "NONE", bits: 24 }, ["aiff", "pcm", 24]], [{ aiff: "sowt", bits: 16 }, ["aiff", "pcm", 16]],
+  [{ aiff: "sowt", bits: 24 }, ["aiff", "pcm", 24]], [{ aiff: "fl32" }, ["aiff", "float", 32]], [{ aiff: "fl64" }, ["aiff", "float", 64]],
 ]) {
-  fixtures.renderFormat({ extensible: false, listChunk: false, channels: 2, ...fmt });
-  an = (await call("render_track_audio", { track_name: "Render", start_time: 0, end_time: 8, analyze: true })).analysis;
-  assert.deepEqual([an.format, an.bits_per_sample, an.channels, an.frames], [...expected, fmt.channels ?? 2, 38400], JSON.stringify(fmt));
+  fixtures.renderFormat({ aiff: undefined, extensible: false, listChunk: false, channels: 2, ...fmt });
+  const r = await call("render_track_audio", { track_name: "Render", start_time: 0, end_time: 8, analyze: true });
+  an = r.analysis;
+  assert.ok(r.audio_path.endsWith(fmt.aiff ? ".aif" : ".wav"), r.audio_path);
+  assert.deepEqual([an.file_type, an.format, an.bits_per_sample, an.sample_rate, an.channels, an.frames],
+    [...expected, 8000, fmt.channels ?? 2, 38400], JSON.stringify(fmt));
   assert.ok(near(an.peak_dbfs, -6.02) && an.clipped_samples === 0 && !an.silent, `${JSON.stringify(fmt)}: peak ${an.peak_dbfs}`);
 }
 // clipping: integer samples stop at full scale, float ones go over it
 const renderId = (await tracksNow()).find((t) => t.name === "Render").id;
 fixtures.renderLevel(renderId, 1.5);
-fixtures.renderFormat({ bits: 16, float: false, extensible: false, listChunk: false, channels: 2 });
+fixtures.renderFormat({ aiff: undefined, bits: 16, float: false, extensible: false, listChunk: false, channels: 2 });
 an = (await call("render_track_audio", { track_name: "Render", start_time: 0, end_time: 8, analyze: true })).analysis;
 assert.ok(an.peak_dbfs === 0 && an.clipped_samples > 0 && an.channel_levels[0].clipped_samples > 0, `peak ${an.peak_dbfs}, ${an.clipped_samples} clipped`);
 fixtures.renderFormat({ bits: 32, float: true });
 an = (await call("render_track_audio", { track_name: "Render", start_time: 0, end_time: 8, analyze: true })).analysis;
 assert.ok(near(an.peak_dbfs, 3.52) && an.clipped_samples > 0, `float peak ${an.peak_dbfs}`);
+for (const aiff of ["AIFF", "sowt"]) {
+  fixtures.renderFormat({ aiff, bits: 16 });
+  an = (await call("render_track_audio", { track_name: "Render", start_time: 0, end_time: 8, analyze: true })).analysis;
+  assert.ok(an.peak_dbfs === 0 && an.clipped_samples > 0, `${aiff}: peak ${an.peak_dbfs}, ${an.clipped_samples} clipped`);
+}
+fixtures.renderFormat({ aiff: "fl32" });
+an = (await call("render_track_audio", { track_name: "Render", start_time: 0, end_time: 8, analyze: true })).analysis;
+assert.ok(near(an.peak_dbfs, 3.52) && an.clipped_samples > 0, `AIFF-C fl32 peak ${an.peak_dbfs}`);
+fixtures.renderFormat({ aiff: undefined, bits: 32, float: true });
 fixtures.renderLevel(renderId, 0.5);
 // silence, a broken file (the render is still returned), persist, several tracks
 an = (await call("render_track_audio", { track_name: "Render", start_time: 100, end_time: 104, analyze: true })).analysis;
@@ -1951,7 +1970,7 @@ fixtures.renderFormat({ garbage: true });
 rendered = await call("render_track_audio", { track_name: "Render", start_time: 0, end_time: 4, analyze: true });
 fixtures.renderFormat({ garbage: false });
 assert.ok(rendered.audio_path && rendered.analysis === undefined);
-assert.match(rendered.analysis_error, /could not be analyzed: not a WAV file/);
+assert.match(rendered.analysis_error, /could not be analyzed: not a WAV or AIFF file/);
 rendered = await call("render_track_audio", { track_name: "Render", start_time: 0, end_time: 4, persist: true });
 assert.equal(rendered.imported_path, `/mock-project/Samples/Imported/${path.basename(rendered.audio_path)}`);
 assert.equal(rendered.analysis, undefined, "analysis only on request");

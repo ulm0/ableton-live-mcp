@@ -18,7 +18,7 @@ MCP client (Claude, ...) ──streamable HTTP──▶ http://127.0.0.1:8722/mc
 ## Requirements
 
 - Ableton Live 12.4.5 or newer (Extensions support)
-- Node.js >= 24.14 (build only)
+- Node.js >= 24.16 (build only; required by the Ableton Extensions SDK 1.0.0-beta.1)
 
 ## Install
 
@@ -231,7 +231,8 @@ deleting a file deletes the preset.
   crossing them are skipped and listed (there is no way to insert time). `audio_track_consolidate`
   renders a range of an audio track, imports the render, clears the range and puts one unwarped
   clip there. `render_track_audio {analyze: true}` returns peak/RMS levels (dBFS), clipped samples,
-  a silence flag and a 32-part envelope read from the WAV; `persist: true` imports the render;
+  a silence flag and a 32-part envelope read from the render (WAV or AIFF); `persist: true` imports
+  the render;
   `tracks` renders several audio tracks.
 - **Whole-set reads**: `song_get` lists every track with its `index`, `depth` in the group
   hierarchy, `is_group` and, for group tracks, `child_track_ids` (their `type` stays `other`);
@@ -415,7 +416,7 @@ Every tool above except `take_lane_set` takes the track as `track_id`, `track_in
 | Tool | Description |
 |------|-------------|
 | `import_file` | Copy a file into the Live project. |
-| `render_track_audio` | Render the pre-FX audio of an audio track (by id, index or name; clip audio before the device chain) to a WAV in the extension's temp directory, which may be cleaned — `persist: true` imports it into the project. Not normalized since Live 12.4.15. `analyze: true` adds overall and per-channel peak/RMS in dBFS, clipped samples, a silence flag and a 32-part envelope; `tracks` renders several audio tracks. |
+| `render_track_audio` | Render the pre-FX audio of an audio track (by id, index or name; clip audio before the device chain) to a WAV or AIFF file (Live's Record File Type setting decides) in the extension's temp directory, which may be cleaned — `persist: true` imports it into the project. Not normalized since Live 12.4.15. `analyze: true` adds overall and per-channel peak/RMS in dBFS, clipped samples, a silence flag and a 32-part envelope; `tracks` renders several audio tracks. |
 | `audio_track_consolidate` | Render a range of an audio track (pre-FX), import it, clear the range and create one unwarped clip of the render there, optionally named and colored — Live's Consolidate for comps. Destructive. |
 | `sample_search` | Find audio files by words in their path, read-only, in the `sample_roots` of config.json and Live's User Library / Factory Packs folders; confined to those folders, with depth, time and result limits. |
 
