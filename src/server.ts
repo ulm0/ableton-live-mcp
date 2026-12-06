@@ -231,7 +231,7 @@ const noteShape = {
   velocity_deviation: z.number().optional(),
   release_velocity: z.number().min(0).max(127).optional(),
 };
-type NoteInput = z.objectOutputType<typeof noteShape, z.ZodTypeAny>;
+type NoteInput = z.output<z.ZodObject<typeof noteShape>>;
 
 function toNoteDescription(n: NoteInput, what = "pitch"): NoteDescription {
   return {
@@ -900,7 +900,7 @@ function buildServer(
     description: string,
     shape: S,
     handler: (
-      args: z.objectOutputType<S, z.ZodTypeAny>,
+      args: z.output<z.ZodObject<S>>,
       extra: ToolExtra,
     ) => Promise<unknown> | unknown,
   ) {
@@ -3024,7 +3024,7 @@ function buildServer(
     warp_mode: z.enum(WARP_MODES).optional().describe("Audio clips only"),
   });
   const CLIP_PROPS = Object.keys(clipProps());
-  type ClipProps = z.objectOutputType<ReturnType<typeof clipProps>, z.ZodTypeAny>;
+  type ClipProps = z.output<z.ZodObject<ReturnType<typeof clipProps>>>;
 
   // Validates one clip's changes and returns the setters, so that a batch can
   // check every clip before the first write.
@@ -4993,7 +4993,7 @@ function buildServer(
       )
       .optional(),
   });
-  type MixerValues = z.objectOutputType<ReturnType<typeof mixerValues>, z.ZodTypeAny>;
+  type MixerValues = z.output<z.ZodObject<ReturnType<typeof mixerValues>>>;
   type AnyMixer = TrackMixer<"1.0.0"> | ChainMixer<"1.0.0">;
 
   // Validates one mixer's values and returns its parameter writes.
@@ -5754,7 +5754,7 @@ function buildServer(
           .object({
             tool: z.string().min(1).describe(readOnly ? "A read-only tool, e.g. track_get" : "Tool name, e.g. track_create"),
             args: z
-              .record(z.unknown())
+              .record(z.string(), z.unknown())
               .optional()
               .describe('The tool\'s arguments as in a direct call; {"$ref": "<step>.<path>"} takes a value from an earlier step\'s result'),
             as: z
