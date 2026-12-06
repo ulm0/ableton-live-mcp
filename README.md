@@ -464,6 +464,9 @@ instructions anyway; the full skill adds the detailed workflows. Install it for 
 mkdir -p ~/.claude/skills && cp -r skills/ableton-live ~/.claude/skills/
 ```
 
+The skill is also in the npm package (`npm pack @ulm0/ableton-live-mcp`, then copy
+`package/skills/ableton-live`), and the server serves it as the `live://guide` resource.
+
 Typical things you can ask a connected assistant to do:
 
 - "Create a 4-bar house drum pattern on a new MIDI track with a Drum Rack"
