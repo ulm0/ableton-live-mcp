@@ -2348,7 +2348,7 @@ const txBatch = calls.transactions.all;
 const refusals = [
   [{ steps: [{ tool: "track_set", args: { track_name: "Batch Keys", name: "X" } }, { tool: "nope" }] }, /steps\[1\]: no tool named "nope"/],
   [{ steps: [{ tool: "track_set", args: { track_name: "Batch Keys", name: "X" } },
-    { tool: "track_set", args: { track_index: "zero" } }] }, /steps\[1\]: invalid arguments for track_set: track_index: Expected number, received string/],
+    { tool: "track_set", args: { track_index: "zero" } }] }, /steps\[1\]: invalid arguments for track_set: track_index: Invalid input: expected number, received string/],
   [{ steps: [{ tool: "track_set", args: { track_name: "Batch Keys", name: "X" } },
     { tool: "track_get", args: { track_id: { $ref: "2.id" } } }, { tool: "song_get" }] }, /steps\[1\]\.args\.track_id: \$ref "2\.id" names no earlier step/],
   [{ steps: [{ tool: "track_set", args: { track_name: "Batch Keys", name: "X" }, as: "a" },
@@ -2395,7 +2395,7 @@ assert.deepEqual([continued.ok, continued.completed, continued.failed, continued
 assert.match(continued.results[0].error, /Unknown object id "999999".*stale/s);
 assert.match(continued.results[1].error, /steps\[1\]\.args\.track_id: \$ref "0\.id": step 0 failed, so it has no result/);
 assert.match(continued.results[3].error, /\$ref "2\.tracks\.0\.id": step 2's result has no "tracks"/);
-assert.match(continued.results[4].error, /steps\[4\]: invalid arguments for track_set: track_id: Expected string, received number/);
+assert.match(continued.results[4].error, /steps\[4\]: invalid arguments for track_set: track_id: Invalid input: expected string, received number/);
 // batch_read continues by default
 const readOn = await call("batch_read", { steps: [{ tool: "track_get", args: { track_index: 99 } }, { tool: "song_get", args: { include: [] } }] });
 assert.deepEqual([readOn.ok, readOn.completed, readOn.failed], [false, 1, 1]);
