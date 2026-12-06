@@ -534,7 +534,7 @@ Set the same version in `package.json` and `manifest.json`, merge that to `main`
 matching tag:
 
 ```bash
-git tag v1.2.1 && git push origin v1.2.1
+git tag v1.0.0 && git push origin v1.0.0
 ```
 
 `.github/workflows/release.yml` then checks that the tag matches both versions, runs the tests,

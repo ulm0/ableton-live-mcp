@@ -1,6 +1,6 @@
 {
   "name": "@ulm0/ableton-live-mcp",
-  "version": "1.2.1",
+  "version": "1.0.0",
   "description": "MCP server for Ableton Live, embedded in a Live Extension",
   "keywords": [
     "mcp",
