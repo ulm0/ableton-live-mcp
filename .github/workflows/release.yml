@@ -4,9 +4,13 @@
 #   3. publishes @ulm0/ableton-live-mcp to npmjs.com with provenance,
 #   4. creates the GitHub Release with the .ablx and SHA256SUMS attached.
 #
-# npm authentication: the NPM_TOKEN repository secret for now. id-token: write
-# is already granted, so once trusted publishing is set up for this workflow on
-# npmjs.com, removing NODE_AUTH_TOKEN below is all it takes to switch to OIDC.
+# Every step can run again for the same tag: a version already on npm is not
+# published twice, and a release that already exists (made by an earlier run or
+# by hand) is updated in place, with its assets replaced.
+#
+# npm authentication: trusted publishing (OIDC). npmjs.com trusts this workflow
+# file (release.yml) in ulm0/ableton-live-mcp, and npm exchanges the job's
+# id-token for a short-lived publish token. No npm token is stored in the repo.
 name: Release
 
 on:
@@ -24,7 +28,7 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write # create the GitHub Release
-      id-token: write # npm provenance (and trusted publishing later)
+      id-token: write # npm trusted publishing and provenance
     steps:
       - uses: actions/checkout@v7
         with:
@@ -34,6 +38,15 @@ jobs:
         with:
           node-version: 26
           registry-url: https://registry.npmjs.org
+          # No dependency cache in the job that holds publish rights.
+          package-manager-cache: false
+
+      - name: Check npm supports trusted publishing
+        run: |
+          v="$(npm --version)"
+          echo "npm $v"
+          node -e 'const [a,b,c]=process.argv[1].split(".").map(Number); process.exit(a>11||(a==11&&(b>5||(b==5&&c>=1)))?0:1)' "$v" \
+            || { echo "::error::npm $v is older than 11.5.1, which trusted publishing needs"; exit 1; }
 
       - name: Check the tag matches the package version
         env:
@@ -57,18 +70,30 @@ jobs:
 
       - name: Publish to npm
         # prepublishOnly would rebuild the .ablx; it was just built above.
-        run: npm publish --ignore-scripts
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: |
+          name="$(node -p 'require("./package.json").name')"
+          version="$(node -p 'require("./package.json").version')"
+          if npm view "$name@$version" version >/dev/null 2>&1; then
+            echo "$name@$version is already on npm; skipping the publish."
+          else
+            npm publish --ignore-scripts
+          fi
 
-      - name: Create the GitHub Release
+      - name: Create or update the GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
+          NOTES: "Install: drag the .ablx onto Live's Settings → Extensions page, or get it from npm with `npm pack @ulm0/ableton-live-mcp`. Verify with SHA256SUMS."
         run: |
-          gh release create "$TAG" *.ablx SHA256SUMS \
-            --repo "$GITHUB_REPOSITORY" \
-            --title "Ableton Live MCP $TAG" \
-            --verify-tag \
-            --generate-notes \
-            --notes "Install: drag the .ablx onto Live's Settings → Extensions page, or get it from npm with \`npm pack @ulm0/ableton-live-mcp\`. Verify with SHA256SUMS."
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "Release $TAG exists; replacing its assets."
+            gh release upload "$TAG" *.ablx SHA256SUMS --repo "$GITHUB_REPOSITORY" --clobber
+            gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --title "Ableton Live MCP $TAG"
+          else
+            gh release create "$TAG" *.ablx SHA256SUMS \
+              --repo "$GITHUB_REPOSITORY" \
+              --title "Ableton Live MCP $TAG" \
+              --verify-tag \
+              --generate-notes \
+              --notes "$NOTES"
+          fi
