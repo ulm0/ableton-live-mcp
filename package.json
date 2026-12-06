@@ -27,6 +27,11 @@
     "typescript": "^7.0.0"
   },
   "allowScripts": {
-    "esbuild@0.28.0": true
+    "esbuild@0.28.2": true
+  },
+  "overrides": {
+    "archiver-utils": {
+      "glob": "^14.0.6"
+    }
   }
 }
